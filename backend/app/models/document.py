@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     BigInteger,
     CheckConstraint,
+    Text,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -65,6 +66,12 @@ class Document(Base):
         String(500),
         nullable=False,
         unique=True,
+    )
+
+    # Extracted text from PDF, DOCX, or TXT
+    extracted_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
     )
 
     status: Mapped[str] = mapped_column(

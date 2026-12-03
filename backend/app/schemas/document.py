@@ -61,6 +61,8 @@ class DocumentResponse(BaseModel):
     file_size: int
 
     storage_path: str
+    extracted_text: str | None = None
+
     status: str
     is_active: bool
 
