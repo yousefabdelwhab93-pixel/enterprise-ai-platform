@@ -1,0 +1,50 @@
+[
+    {
+        "users": 1,
+        "total_requests": 50,
+        "successful_requests": 50,
+        "errors": 0,
+        "error_rate": 0.0,
+        "total_time": 0.1930339999962598,
+        "avg_latency": 3.8546716840937734,
+        "p95_latency": 5.182004265952855,
+        "max_latency": 5.893792025744915,
+        "qps": 259.02172674745793
+    },
+    {
+        "users": 5,
+        "total_requests": 250,
+        "successful_requests": 250,
+        "errors": 0,
+        "error_rate": 0.0,
+        "total_time": 0.2902877919841558,
+        "avg_latency": 5.737845842726529,
+        "p95_latency": 12.95923969009889,
+        "max_latency": 25.36229114048183,
+        "qps": 861.2143083634921
+    },
+    {
+        "users": 10,
+        "total_requests": 500,
+        "successful_requests": 500,
+        "errors": 0,
+        "error_rate": 0.0,
+        "total_time": 0.39779729093424976,
+        "avg_latency": 7.695802664384246,
+        "p95_latency": 12.476895865984252,
+        "max_latency": 35.43495899066329,
+        "qps": 1256.9215814057488
+    },
+    {
+        "users": 20,
+        "total_requests": 1000,
+        "successful_requests": 1000,
+        "errors": 0,
+        "error_rate": 0.0,
+        "total_time": 0.5665222501847893,
+        "avg_latency": 11.140663989586756,
+        "p95_latency": 20.157395338173952,
+        "max_latency": 39.4915419165045,
+        "qps": 1765.1557369085117
+    }
+]

@@ -28,3 +28,9 @@ htmlcov/
 
 # Logs
 *.log
+# Docker persistent volumes
+volumes/
+
+# Generated embedding artifacts
+tests/artifacts/*.jsonl
+tests/artifacts/benchmark_query_embeddings.json
