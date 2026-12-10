@@ -1,4 +1,5 @@
 
+import logging
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -11,9 +12,13 @@ from backend.app.repositories.document_repository import (
 from backend.app.repositories.document_chunk_repository import (
     DocumentChunkRepository,
 )
+from backend.app.repositories.vector_cleanup_job_repository import (
+    VectorCleanupJobRepository,
+)
 
 from backend.app.integrations.storage.s3 import storage_client
 from backend.app.integrations.embeddings.jina import JinaEmbeddingClient
+from backend.app.integrations.vector_db.milvus import MilvusDBClient
 
 from backend.app.services.document_processing.extractor import (
     DocumentExtractor,
@@ -27,6 +32,11 @@ from backend.app.services.document_processing.semantic_chunker import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+EMBEDDING_DIMENSION = 1024
+
+
 class DocumentProcessingService:
 
     @staticmethod
@@ -36,7 +46,6 @@ class DocumentProcessingService:
         tenant_id: UUID,
     ):
 
-        # 1. Retrieve document within the tenant.
         document = DocumentRepository.get_by_id(
             db=db,
             document_id=document_id,
@@ -46,24 +55,27 @@ class DocumentProcessingService:
         if document is None:
             return None
 
-        # 2. Validate document.
         if not document.is_active:
             raise ValueError(
                 "Cannot process an inactive document."
             )
 
-        # 3. Mark document as processing.
         document.status = "processing"
         db.commit()
 
+        milvus_client = None
+        new_vector_ids = []
+        milvus_insert_attempted = False
+        db_committed = False
+
         try:
 
-            # 4. Download original file from Silo.
+            # 1. Download original file.
             file_content = storage_client.download_file(
                 object_key=document.storage_path,
             )
 
-            # 5. Extract text from the document.
+            # 2. Extract text.
             extracted_text = DocumentExtractor.extract_text(
                 file_content=file_content,
                 file_type=document.file_type,
@@ -75,17 +87,15 @@ class DocumentProcessingService:
                     "No text could be extracted from the document."
                 )
 
-            # 6. Clean extracted text.
-            cleaned_text = TextCleaner.clean_text(
-                extracted_text
-            )
+            # 3. Clean text.
+            cleaned_text = TextCleaner.clean_text(extracted_text)
 
             if not cleaned_text:
                 raise ValueError(
                     "No text remains after cleaning the document."
                 )
 
-            # 7. Split the document into structured sections.
+            # 4. Split into structured sections.
             sections = StructureAwareSplitter.split_into_sections(
                 cleaned_text
             )
@@ -95,7 +105,7 @@ class DocumentProcessingService:
                     "No document sections could be generated."
                 )
 
-            # 8. Initialize Jina Embedding Client.
+            # 5. Initialize Jina.
             jina_client = JinaEmbeddingClient(
                 api_key=settings.JINA_API_KEY,
                 model=(
@@ -104,7 +114,7 @@ class DocumentProcessingService:
                 ),
             )
 
-            # 9. Initialize Semantic Chunker.
+            # 6. Semantic chunking.
             semantic_chunker = SemanticChunker(
                 embedding_client=jina_client,
                 similarity_threshold=0.30,
@@ -113,15 +123,12 @@ class DocumentProcessingService:
                 merge_similarity_threshold=0.20,
             )
 
-            # 10. Generate semantic chunks for each section.
             all_chunks = []
 
             for section in sections:
-
                 section_chunks = semantic_chunker.chunk_section(
                     section
                 )
-
                 all_chunks.extend(section_chunks)
 
             if not all_chunks:
@@ -129,54 +136,183 @@ class DocumentProcessingService:
                     "No chunks could be generated from the document."
                 )
 
-            # 11. Prepare chunk repository.
+            # 7. Prepare PostgreSQL repository.
             chunk_repository = DocumentChunkRepository(db)
 
-            # 12. Delete previous chunks if reprocessing.
+            # Keep old chunks and IDs for safe replacement.
+            old_chunks = chunk_repository.get_by_document(
+                document_id=document_id,
+                tenant_id=tenant_id,
+            )
+
+            old_vector_ids = [
+                str(chunk.id) for chunk in old_chunks
+            ]
+
+            # 8. Replace old PostgreSQL chunks inside
+            # the current uncommitted transaction.
             chunk_repository.delete_by_document(
                 document_id=document_id,
                 tenant_id=tenant_id,
             )
 
-            # 13. Save chunks with their section metadata.
-            # Repository assigns a global sequential chunk_index.
-            chunk_repository.create_many(
+            new_chunks = chunk_repository.create_many(
                 document_id=document_id,
                 tenant_id=tenant_id,
                 chunks=all_chunks,
             )
 
-            # 14. Save extracted text.
-            document.extracted_text = extracted_text
+            if not new_chunks:
+                raise ValueError(
+                    "No database chunk records were created."
+                )
 
-            # 15. Mark document as processed.
+            # 9. Generate passage embeddings.
+            embeddings = jina_client.embed_documents(
+                [chunk.content for chunk in new_chunks]
+            )
+
+            if len(embeddings) != len(new_chunks):
+                raise ValueError(
+                    "Embedding count does not match chunk count."
+                )
+
+            for embedding in embeddings:
+                if len(embedding) != EMBEDDING_DIMENSION:
+                    raise ValueError(
+                        "Invalid embedding dimension: "
+                        f"expected {EMBEDDING_DIMENSION}, "
+                        f"received {len(embedding)}."
+                    )
+
+            # 10. Prepare Milvus records.
+            milvus_records = []
+
+            for chunk, embedding in zip(new_chunks, embeddings):
+
+                milvus_records.append({
+                    "chunk_id": str(chunk.id),
+                    "tenant_id": str(tenant_id),
+                    "document_id": str(document_id),
+                    "chunk_index": chunk.chunk_index,
+                    "section_number": chunk.section_number,
+                    "embedding": embedding,
+                })
+
+            new_vector_ids = [
+                record["chunk_id"]
+                for record in milvus_records
+            ]
+
+            # 11. Initialize Milvus.
+            collection_name = settings.MILVUS_COLLECTION_NAME
+
+            milvus_client = MilvusDBClient()
+
+            if not milvus_client.has_collection(collection_name):
+                milvus_client.create_vector_collection(
+                    collection_name=collection_name,
+                    index_type="HNSW",
+                    embedding_dimension=EMBEDDING_DIMENSION,
+                    metric_type="COSINE",
+                )
+
+            # 12. Insert new vectors.
+            milvus_insert_attempted = True
+
+            milvus_client.insert_chunks(
+                collection_name=collection_name,
+                chunks=milvus_records,
+                embedding_dimension=EMBEDDING_DIMENSION,
+            )
+
+            # 13. Update document metadata.
+            document.extracted_text = extracted_text
             document.status = "processed"
 
-            # 16. Commit chunks, extracted text, and status together.
+            # 14. Create a durable cleanup job
+            # in the same PostgreSQL transaction.
+            cleanup_job = None
+
+            if old_vector_ids:
+                cleanup_repository = VectorCleanupJobRepository(db)
+
+                cleanup_job = cleanup_repository.create_job(
+                    collection_name=collection_name,
+                    chunk_ids=old_vector_ids,
+                )
+
+            # 15. Commit new chunks and cleanup job together.
             db.commit()
+            db_committed = True
+
             db.refresh(document)
+
+            # 16. Leave old vector cleanup to the worker.
+            # The worker will claim the job, renew its lease,
+            # delete old vectors, and update its status.
+            if cleanup_job is not None:
+                logger.info(
+                    "Vector cleanup job %s created for document %s. "
+                    "Waiting for VectorCleanupWorker.",
+                    cleanup_job.id,
+                    document_id,
+                )
 
             return document
 
         except Exception:
 
-            # Roll back database changes made during processing.
-            db.rollback()
-
-            # Mark document as failed in a separate transaction.
-            try:
-
-                failed_document = DocumentRepository.get_by_id(
-                    db=db,
-                    document_id=document_id,
-                    tenant_id=tenant_id,
-                )
-
-                if failed_document is not None:
-                    failed_document.status = "failed"
-                    db.commit()
-
-            except Exception:
+            # Roll back PostgreSQL changes if commit did not succeed.
+            if not db_committed:
                 db.rollback()
 
+                # Compensate for a possible partial Milvus insertion.
+                if (
+                    milvus_client is not None
+                    and milvus_insert_attempted
+                    and new_vector_ids
+                ):
+                    try:
+                        milvus_client.delete_chunks_by_ids(
+                            collection_name=settings.MILVUS_COLLECTION_NAME,
+                            chunk_ids=new_vector_ids,
+                        )
+
+                    except Exception:
+                        logger.exception(
+                            "Failed to compensate new Milvus vectors "
+                            "for document %s.",
+                            document_id,
+                        )
+
+                # Mark document as failed in a separate transaction.
+                try:
+                    failed_document = DocumentRepository.get_by_id(
+                        db=db,
+                        document_id=document_id,
+                        tenant_id=tenant_id,
+                    )
+
+                    if failed_document is not None:
+                        failed_document.status = "failed"
+                        db.commit()
+
+                except Exception:
+                    db.rollback()
+
+                    logger.exception(
+                        "Failed to update document status to failed."
+                    )
+
             raise
+
+        finally:
+            if milvus_client is not None:
+                try:
+                    milvus_client.close()
+
+                except Exception:
+                    logger.exception(
+                        "Failed to close Milvus client."
+                    )

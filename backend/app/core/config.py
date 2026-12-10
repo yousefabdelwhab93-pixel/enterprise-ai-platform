@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     # Milvus
     MILVUS_URI: str = "http://localhost:19530"
     MILVUS_TOKEN: str = ""
+    MILVUS_COLLECTION_NAME: str = "enterprise_knowledge"
 
     # PostgreSQL
     DATABASE_URL: str = ""

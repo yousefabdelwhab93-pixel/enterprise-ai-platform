@@ -34,3 +34,5 @@ volumes/
 # Generated embedding artifacts
 tests/artifacts/*.jsonl
 tests/artifacts/benchmark_query_embeddings.json
+# Python package build artifacts
+*.egg-info/

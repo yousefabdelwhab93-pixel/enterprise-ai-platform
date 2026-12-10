@@ -1,7 +1,14 @@
+
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
+from fastapi import (
+    Depends,
+    HTTPException,
+    Request,
+    status,
+)
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,6 +21,14 @@ from backend.app.core.role_permissions import has_permission
 from backend.app.models.user import User
 from backend.app.models.tenant import Tenant
 
+from backend.app.integrations.embeddings.jina import JinaEmbeddingClient
+from backend.app.integrations.vector_db.milvus import MilvusDBClient
+from backend.app.services.retrieval.dense_retrieval import DenseRetrievalService
+
+
+# --------------------------------------------------
+# Application Settings
+# --------------------------------------------------
 
 def get_settings() -> Settings:
     return settings
@@ -23,6 +38,10 @@ def get_app_name(app_settings: Settings = Depends(get_settings)):
     return app_settings.APP_NAME
 
 
+# --------------------------------------------------
+# Database Dependency
+# --------------------------------------------------
+
 def get_db():
     db = SessionLocal()
 
@@ -31,6 +50,10 @@ def get_db():
     finally:
         db.close()
 
+
+# --------------------------------------------------
+# Authentication
+# --------------------------------------------------
 
 security = HTTPBearer()
 
@@ -88,6 +111,10 @@ def get_current_user(
     return user
 
 
+# --------------------------------------------------
+# Tenant Access
+# --------------------------------------------------
+
 def require_tenant_access(
     tenant_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -100,6 +127,10 @@ def require_tenant_access(
 
     return current_user
 
+
+# --------------------------------------------------
+# Permission Dependency
+# --------------------------------------------------
 
 def require_permission(permission: Permission):
 
@@ -116,3 +147,36 @@ def require_permission(permission: Permission):
         return current_user
 
     return permission_checker
+
+
+# --------------------------------------------------
+# Jina Embedding Client Dependency
+# --------------------------------------------------
+
+def get_jina_client(request: Request) -> JinaEmbeddingClient:
+    return request.app.state.jina_client
+
+
+# --------------------------------------------------
+# Milvus Client Dependency
+# --------------------------------------------------
+
+def get_milvus_client(request: Request) -> MilvusDBClient:
+    return request.app.state.milvus_client
+
+
+# --------------------------------------------------
+# Dense Retrieval Service Dependency
+# --------------------------------------------------
+
+def get_dense_retrieval_service(
+    db: Session = Depends(get_db),
+    jina_client: JinaEmbeddingClient = Depends(get_jina_client),
+    milvus_client: MilvusDBClient = Depends(get_milvus_client),
+) -> DenseRetrievalService:
+
+    return DenseRetrievalService(
+        db=db,
+        embedding_client=jina_client,
+        milvus_client=milvus_client,
+    )

@@ -1,3 +1,4 @@
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends
@@ -6,20 +7,43 @@ from backend.app.api.routes.health import router as health_router
 from backend.app.core.config import settings
 from backend.app.schemas.common import HealthResponse
 from backend.app.api.dependencies import get_app_name
+
 from backend.app.api.routes import tenants
 from backend.app.api.routes import users
 from backend.app.api.routes import auth
 from backend.app.api.routes import documents
+from backend.app.api.routes import retrieval
+
+from backend.app.integrations.embeddings.jina import JinaEmbeddingClient
+from backend.app.integrations.vector_db.milvus import MilvusDBClient
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
     print("🚀 Application is starting...")
 
-    yield
+    # Initialize Jina Embedding Client
+    jina_client = JinaEmbeddingClient(
+        api_key=settings.JINA_API_KEY,
+        model=settings.JINA_EMBEDDING_MODEL or "jina-embeddings-v3",
+    )
 
-    # Shutdown
-    print("🛑 Application is shutting down...")
+    # Initialize Milvus Client
+    milvus_client = MilvusDBClient()
+
+    # Store clients in application state
+    app.state.jina_client = jina_client
+    app.state.milvus_client = milvus_client
+
+    try:
+        yield
+
+    finally:
+        # Shutdown
+        print("🛑 Application is shutting down...")
+
+        milvus_client.close()
 
 
 app = FastAPI(
@@ -28,13 +52,18 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
-# Existing Health Router
+
+
+# Health Router
 app.include_router(health_router)
+
+
 # Tenants Router
 app.include_router(
     tenants.router,
     prefix="/api/v1",
 )
+
 
 # Users Router
 app.include_router(
@@ -42,11 +71,24 @@ app.include_router(
     prefix="/api/v1",
 )
 
-app.include_router(auth.router, prefix="/api/v1")
+
+# Authentication Router
+app.include_router(
+    auth.router,
+    prefix="/api/v1",
+)
+
 
 # Documents Router
 app.include_router(
     documents.router,
+    prefix="/api/v1",
+)
+
+
+# Retrieval Router
+app.include_router(
+    retrieval.router,
     prefix="/api/v1",
 )
 
@@ -57,5 +99,3 @@ def root(app_name: str = Depends(get_app_name)):
         "message": f"{app_name} is running!",
         "status": "success",
     }
-
-

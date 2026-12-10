@@ -1,4 +1,8 @@
 
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "enterprise-ai-platform"
 version = "0.1.0"
@@ -20,6 +24,16 @@ dependencies = [
     "pymilvus>=2.6.17,<2.7",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<10",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["backend*"]
+exclude = ["tests*", "frontend*", "volumes*", "infrastructure*"]
+namespaces = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

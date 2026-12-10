@@ -1,4 +1,6 @@
 
+import math
+
 from pymilvus import MilvusClient, DataType
 
 from backend.app.core.config import settings
@@ -8,6 +10,7 @@ class MilvusDBClient:
     """Manage Milvus connections, collections, indexes, and vector search."""
 
     SUPPORTED_INDEXES = {"FLAT", "HNSW", "IVF_FLAT"}
+    SUPPORTED_METRICS = {"COSINE", "IP", "L2"}
 
     def __init__(
         self,
@@ -20,8 +23,13 @@ class MilvusDBClient:
         )
         self._client: MilvusClient | None = None
 
+    # --------------------------------------------------
+    # Connection Management
+    # --------------------------------------------------
+
     def connect(self) -> MilvusClient:
         """Create a connection only when it is first needed."""
+
         if self._client is None:
             config = {"uri": self.uri}
 
@@ -34,6 +42,7 @@ class MilvusDBClient:
 
     def close(self) -> None:
         """Close the current connection."""
+
         if self._client is not None:
             self._client.close()
             self._client = None
@@ -44,6 +53,66 @@ class MilvusDBClient:
     def has_collection(self, collection_name: str) -> bool:
         return self.connect().has_collection(collection_name)
 
+    # --------------------------------------------------
+    # Validation Helpers
+    # --------------------------------------------------
+
+    @staticmethod
+    def _validate_index_type(index_type: str) -> str:
+        if not isinstance(index_type, str):
+            raise ValueError("index_type must be a string.")
+
+        index_type = index_type.upper()
+
+        if index_type not in MilvusDBClient.SUPPORTED_INDEXES:
+            raise ValueError(
+                f"Unsupported index type: {index_type}"
+            )
+
+        return index_type
+
+    @staticmethod
+    def _validate_metric_type(metric_type: str) -> str:
+        if not isinstance(metric_type, str):
+            raise ValueError("metric_type must be a string.")
+
+        metric_type = metric_type.upper()
+
+        if metric_type not in MilvusDBClient.SUPPORTED_METRICS:
+            raise ValueError(
+                f"Unsupported metric type: {metric_type}"
+            )
+
+        return metric_type
+
+    @staticmethod
+    def _validate_embedding(
+        embedding: list[float],
+        expected_dimension: int,
+    ) -> None:
+        if not isinstance(embedding, list):
+            raise ValueError("Embedding must be a list.")
+
+        if len(embedding) != expected_dimension:
+            raise ValueError(
+                f"Expected {expected_dimension} dimensions, "
+                f"got {len(embedding)}."
+            )
+
+        for value in embedding:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(
+                    "Embedding must contain only finite numeric values."
+                )
+
+    # --------------------------------------------------
+    # Index Configuration
+    # --------------------------------------------------
+
     @staticmethod
     def _get_index_params(
         index_type: str,
@@ -51,7 +120,13 @@ class MilvusDBClient:
     ) -> dict:
         """Return index configuration for the selected index type."""
 
-        index_type = index_type.upper()
+        index_type = MilvusDBClient._validate_index_type(
+            index_type
+        )
+
+        metric_type = MilvusDBClient._validate_metric_type(
+            metric_type
+        )
 
         if index_type == "FLAT":
             params = {}
@@ -78,6 +153,10 @@ class MilvusDBClient:
             "params": params,
         }
 
+    # --------------------------------------------------
+    # Collection Management
+    # --------------------------------------------------
+
     def create_vector_collection(
         self,
         collection_name: str,
@@ -91,19 +170,15 @@ class MilvusDBClient:
         Returns False if the collection already exists.
         """
 
-        client = self.connect()
-
-        index_type = index_type.upper()
-
-        if index_type not in self.SUPPORTED_INDEXES:
-            raise ValueError(
-                f"Unsupported index type: {index_type}"
-            )
-
         if embedding_dimension <= 0:
             raise ValueError(
                 "Embedding dimension must be positive."
             )
+
+        index_type = self._validate_index_type(index_type)
+        metric_type = self._validate_metric_type(metric_type)
+
+        client = self.connect()
 
         if client.has_collection(collection_name):
             return False
@@ -172,15 +247,21 @@ class MilvusDBClient:
 
     def load_collection(self, collection_name: str) -> None:
         """Load a collection into memory for searching."""
+
         self.connect().load_collection(
             collection_name=collection_name
         )
 
     def describe_collection(self, collection_name: str) -> dict:
         """Return collection schema and configuration."""
+
         return self.connect().describe_collection(
             collection_name=collection_name
         )
+
+    # --------------------------------------------------
+    # Vector Insertion
+    # --------------------------------------------------
 
     def insert_chunks(
         self,
@@ -190,10 +271,17 @@ class MilvusDBClient:
     ) -> dict:
         """
         Insert chunk embeddings and metadata into Milvus.
+
+        Does not modify the original input dictionaries.
         """
 
         if not chunks:
             return {"insert_count": 0}
+
+        if embedding_dimension <= 0:
+            raise ValueError(
+                "Embedding dimension must be positive."
+            )
 
         required_fields = {
             "chunk_id",
@@ -203,7 +291,14 @@ class MilvusDBClient:
             "embedding",
         }
 
+        normalized_chunks = []
+
         for chunk in chunks:
+            if not isinstance(chunk, dict):
+                raise ValueError(
+                    "Each chunk must be a dictionary."
+                )
+
             missing = required_fields - chunk.keys()
 
             if missing:
@@ -211,26 +306,118 @@ class MilvusDBClient:
                     f"Missing chunk fields: {missing}"
                 )
 
-            if len(chunk["embedding"]) != embedding_dimension:
+            # Validate string identifiers.
+            for field in (
+                "chunk_id",
+                "tenant_id",
+                "document_id",
+            ):
+                value = chunk[field]
+
+                if (
+                    not isinstance(value, str)
+                    or not value.strip()
+                    or len(value) > 36
+                ):
+                    raise ValueError(
+                        f"{field} must be a non-empty string "
+                        "with a maximum length of 36."
+                    )
+
+            # Validate chunk index.
+            chunk_index = chunk["chunk_index"]
+
+            if (
+                isinstance(chunk_index, bool)
+                or not isinstance(chunk_index, int)
+                or chunk_index < 0
+            ):
                 raise ValueError(
-                    f"Expected {embedding_dimension} dimensions, "
-                    f"got {len(chunk['embedding'])}."
+                    "chunk_index must be a non-negative integer."
                 )
 
-            if chunk.get("section_number") is None:
-                chunk["section_number"] = None
+            # Validate embedding dimensions and values.
+            self._validate_embedding(
+                embedding=chunk["embedding"],
+                expected_dimension=embedding_dimension,
+            )
+
+            # Validate optional section number.
+            section_number = chunk.get("section_number")
+
+            if section_number is not None:
+                if (
+                    not isinstance(section_number, str)
+                    or len(section_number) > 50
+                ):
+                    raise ValueError(
+                        "section_number must be a string "
+                        "with a maximum length of 50."
+                    )
+
+            # Copy instead of modifying the original dictionary.
+            normalized_chunk = dict(chunk)
+
+            normalized_chunk["embedding"] = [
+                float(value)
+                for value in chunk["embedding"]
+            ]
+
+            normalized_chunk["section_number"] = section_number
+
+            normalized_chunks.append(normalized_chunk)
 
         return self.connect().insert(
             collection_name=collection_name,
-            data=chunks,
+            data=normalized_chunks,
         )
+
+    # --------------------------------------------------
+    # Vector Deletion
+    # --------------------------------------------------
+
+    def delete_chunks_by_ids(
+        self,
+        collection_name: str,
+        chunk_ids: list[str],
+    ) -> dict:
+        """Delete specific chunk vectors using their primary keys."""
+
+        if not chunk_ids:
+            return {"delete_count": 0}
+
+        if any(
+            not isinstance(chunk_id, str)
+            or not chunk_id.strip()
+            or len(chunk_id) > 36
+            for chunk_id in chunk_ids
+        ):
+            raise ValueError(
+                "chunk_ids must contain valid non-empty strings "
+                "with a maximum length of 36."
+            )
+
+        return self.connect().delete(
+            collection_name=collection_name,
+            ids=chunk_ids,
+        )
+
+    # --------------------------------------------------
+    # Tenant Filtering
+    # --------------------------------------------------
 
     @staticmethod
     def _build_tenant_filter(tenant_id: str) -> str:
         """Build a filter that restricts search to one tenant."""
 
-        if not tenant_id or not tenant_id.strip():
-            raise ValueError("tenant_id is required.")
+        if (
+            not isinstance(tenant_id, str)
+            or not tenant_id.strip()
+            or len(tenant_id) > 36
+        ):
+            raise ValueError(
+                "A valid tenant_id is required."
+            )
 
         safe_tenant_id = (
             tenant_id
@@ -240,6 +427,10 @@ class MilvusDBClient:
 
         return f'tenant_id == "{safe_tenant_id}"'
 
+    # --------------------------------------------------
+    # Vector Search
+    # --------------------------------------------------
+
     def search_chunks(
         self,
         collection_name: str,
@@ -248,30 +439,51 @@ class MilvusDBClient:
         index_type: str = "HNSW",
         limit: int = 5,
         embedding_dimension: int = 1024,
+        metric_type: str = "COSINE",
     ) -> list[dict]:
         """
-        Search for similar chunks with tenant-level filtering.
+        Search for similar chunks with mandatory tenant filtering.
+
+        IMPORTANT:
+        index_type and metric_type must match the collection's
+        actual vector index configuration.
         """
 
-        if len(query_embedding) != embedding_dimension:
+        if embedding_dimension <= 0:
             raise ValueError(
-                f"Expected query dimension {embedding_dimension}, "
-                f"got {len(query_embedding)}."
+                "Embedding dimension must be positive."
             )
 
-        if limit <= 0:
-            raise ValueError("limit must be positive.")
+        self._validate_embedding(
+            embedding=query_embedding,
+            expected_dimension=embedding_dimension,
+        )
 
-        index_type = index_type.upper()
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or limit <= 0
+        ):
+            raise ValueError(
+                "limit must be a positive integer."
+            )
 
+        index_type = self._validate_index_type(index_type)
+        metric_type = self._validate_metric_type(metric_type)
+
+        # Search parameters must match the actual index type.
         if index_type == "FLAT":
             search_params = {}
 
         elif index_type == "HNSW":
-            search_params = {"ef": 64}
+            search_params = {
+                "ef": max(64, limit),
+            }
 
         elif index_type == "IVF_FLAT":
-            search_params = {"nprobe": 16}
+            search_params = {
+                "nprobe": 16,
+            }
 
         else:
             raise ValueError(
@@ -284,7 +496,7 @@ class MilvusDBClient:
             anns_field="embedding",
             filter=self._build_tenant_filter(tenant_id),
             search_params={
-                "metric_type": "COSINE",
+                "metric_type": metric_type,
                 "params": search_params,
             },
             limit=limit,

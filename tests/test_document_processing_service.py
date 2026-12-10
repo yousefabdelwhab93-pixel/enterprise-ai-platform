@@ -79,17 +79,39 @@ def test_document_processing_service():
             patch(
                 "backend.app.services.document_processing.processor.JinaEmbeddingClient"
             ) as mock_jina,
+
+            patch(
+                "backend.app.services.document_processing.processor.MilvusDBClient"
+            ) as mock_milvus,
         ):
 
             # 5. Configure dynamic fake embeddings.
             fake_jina_instance = mock_jina.return_value
 
+            # Embeddings used by Semantic Chunking.
             fake_jina_instance.embed_texts_for_similarity.side_effect = (
                 lambda texts: [
                     [1.0, 0.0, 0.0]
                     for _ in texts
                 ]
             )
+
+            # Passage embeddings used by Milvus.
+            fake_jina_instance.embed_documents.side_effect = (
+                lambda texts: [
+                    [0.1] * 1024
+                    for _ in texts
+                ]
+            )
+
+            # Configure Milvus mock.
+            fake_milvus_instance = mock_milvus.return_value
+
+            fake_milvus_instance.has_collection.return_value = True
+
+            fake_milvus_instance.insert_chunks.return_value = {
+                "insert_count": 1
+            }
 
             # 6. Run the complete processing pipeline.
             processed_document = (
@@ -172,6 +194,51 @@ def test_document_processing_service():
 
             print("Jina Mock: Passed")
 
+            # 15. Verify passage embeddings.
+            fake_jina_instance.embed_documents.assert_called_once()
+
+            embedded_texts = (
+                fake_jina_instance.embed_documents.call_args.args[0]
+            )
+
+            assert len(embedded_texts) == len(chunks)
+
+            print("Jina Passage Embeddings: Passed")
+
+            # 16. Verify Milvus insertion.
+            fake_milvus_instance.insert_chunks.assert_called_once()
+
+            inserted_records = (
+                fake_milvus_instance.insert_chunks.call_args.kwargs[
+                    "chunks"
+                ]
+            )
+
+            assert len(inserted_records) == len(chunks)
+
+            assert all(
+                len(record["embedding"]) == 1024
+                for record in inserted_records
+            )
+
+            assert all(
+                record["tenant_id"] == str(TENANT_ID)
+                for record in inserted_records
+            )
+
+            assert all(
+                record["document_id"] == str(DOCUMENT_ID)
+                for record in inserted_records
+            )
+
+            assert [
+                record["chunk_id"] for record in inserted_records
+            ] == [
+                str(chunk.id) for chunk in chunks
+            ]
+
+            print("Milvus Vector Insertion: Passed")
+
             print(
                 f"\nTotal Generated Chunks: {len(chunks)}"
             )
@@ -182,10 +249,10 @@ def test_document_processing_service():
 
     finally:
 
-        # 15. Close the session.
+        # 17. Close the session.
         db.close()
 
-        # 16. Roll back the external transaction.
+        # 18. Roll back the external transaction.
         # This also reverses commits made by the service.
         if transaction.is_active:
             transaction.rollback()

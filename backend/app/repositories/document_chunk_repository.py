@@ -31,7 +31,6 @@ class DocumentChunkRepository:
         chunk_records = []
 
         for global_index, chunk in enumerate(chunks):
-
             chunk_records.append(
                 DocumentChunk(
                     document_id=document_id,
@@ -70,6 +69,33 @@ class DocumentChunkRepository:
                 DocumentChunk.tenant_id == tenant_id,
             )
             .order_by(DocumentChunk.chunk_index)
+        )
+
+        return list(self.db.scalars(statement).all())
+
+    def get_by_ids(
+        self,
+        chunk_ids: list[uuid.UUID],
+        tenant_id: uuid.UUID,
+    ) -> list[DocumentChunk]:
+        """
+        Retrieve specific chunks while enforcing tenant isolation.
+
+        Note:
+        SQL does not guarantee that returned records follow
+        the order of chunk_ids. The retrieval service should
+        restore the original Milvus ranking.
+        """
+
+        if not chunk_ids:
+            return []
+
+        statement = (
+            select(DocumentChunk)
+            .where(
+                DocumentChunk.id.in_(chunk_ids),
+                DocumentChunk.tenant_id == tenant_id,
+            )
         )
 
         return list(self.db.scalars(statement).all())
