@@ -1,12 +1,14 @@
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 from backend.app.integrations.embeddings.jina import JinaEmbeddingClient
 from backend.app.services.document_processing.semantic_chunker import (
     SemanticChunker,
 )
+
 
 load_dotenv(Path.cwd() / ".env")
 
@@ -21,21 +23,52 @@ chunker = SemanticChunker(
     max_chunk_size=1000,
 )
 
+
+# English-only, Arabic-only, and mixed-language content.
+# All sentences are embedded together in one API request.
 text = """
 Machine learning is a branch of artificial intelligence.
 It allows computers to learn patterns from data.
 Supervised learning uses labeled training examples.
-Neural networks are commonly used in deep learning.
 
-The human heart is a muscular organ.
-It pumps blood throughout the human body.
-Blood carries oxygen and nutrients to different organs.
-The circulatory system includes the heart and blood vessels.
+إدارة المستخدمين مهمة في الأنظمة متعددة المستأجرين.
+تسمح الصلاحيات بتحديد أدوار المستخدمين والتحكم في الوصول.
+تساعد معالجة المستندات على استخراج المعلومات وتنظيمها.
+
+The platform supports البحث الدلالي باستخدام Jina embeddings.
+يستطيع النظام استرجاع information from both Arabic and English documents.
+Hybrid retrieval combines dense search and BM25.
 """
+
+
+print("\nStarting multilingual semantic chunking...")
 
 chunks = chunker.chunk_text(text)
 
-print("\nSemantic Chunking Test: SUCCESS")
+if not chunks:
+    raise RuntimeError("Semantic chunking returned no chunks.")
+
+combined_text = " ".join(chunks)
+
+# Verify that content from all three language cases is preserved.
+required_phrases = [
+    "Machine learning",
+    "Supervised learning",
+    "إدارة المستخدمين",
+    "تحديد أدوار المستخدمين",
+    "البحث الدلالي",
+    "Arabic and English documents",
+    "Hybrid retrieval",
+]
+
+for phrase in required_phrases:
+    if phrase not in combined_text:
+        raise AssertionError(
+            f"Missing content after chunking: {phrase}"
+        )
+
+
+print("\nMultilingual Semantic Chunking: SUCCESS")
 print("Number of Chunks:", len(chunks))
 
 for index, chunk in enumerate(chunks, start=1):

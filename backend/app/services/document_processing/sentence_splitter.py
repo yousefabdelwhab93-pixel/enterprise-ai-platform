@@ -11,7 +11,7 @@ class SentenceSplitter:
             return []
 
         sentences = re.split(
-            r'(?<!\d[.!?؟])(?<=[.!?؟])\s+',
+            r'(?<!\d[.!?؟؛])(?<=[.!?؟؛])\s+',
             text.strip()
         )
 

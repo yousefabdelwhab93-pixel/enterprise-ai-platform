@@ -21,9 +21,29 @@ from backend.app.core.role_permissions import has_permission
 from backend.app.models.user import User
 from backend.app.models.tenant import Tenant
 
+# Integrations
 from backend.app.integrations.embeddings.jina import JinaEmbeddingClient
+from backend.app.integrations.reranking.jina import JinaRerankerClient
 from backend.app.integrations.vector_db.milvus import MilvusDBClient
-from backend.app.services.retrieval.dense_retrieval import DenseRetrievalService
+from backend.app.integrations.llm.inception import InceptionLLMClient
+
+# Retrieval Services
+from backend.app.services.retrieval.dense_retrieval import (
+    DenseRetrievalService,
+)
+from backend.app.services.retrieval.bm25_retrieval import (
+    BM25RetrievalService,
+)
+from backend.app.services.retrieval.hybrid_retrieval import (
+    HybridRetrievalService,
+)
+from backend.app.services.retrieval.reranking import (
+    RerankingService,
+)
+
+# RAG Services
+from backend.app.services.rag.context_builder import ContextBuilder
+from backend.app.services.rag.rag_service import RAGService
 
 
 # --------------------------------------------------
@@ -158,11 +178,27 @@ def get_jina_client(request: Request) -> JinaEmbeddingClient:
 
 
 # --------------------------------------------------
+# Jina Reranker Client Dependency
+# --------------------------------------------------
+
+def get_reranker_client(request: Request) -> JinaRerankerClient:
+    return request.app.state.reranker_client
+
+
+# --------------------------------------------------
 # Milvus Client Dependency
 # --------------------------------------------------
 
 def get_milvus_client(request: Request) -> MilvusDBClient:
     return request.app.state.milvus_client
+
+
+# --------------------------------------------------
+# Inception LLM Client Dependency
+# --------------------------------------------------
+
+def get_llm_client(request: Request) -> InceptionLLMClient:
+    return request.app.state.llm_client
 
 
 # --------------------------------------------------
@@ -179,4 +215,66 @@ def get_dense_retrieval_service(
         db=db,
         embedding_client=jina_client,
         milvus_client=milvus_client,
+    )
+
+
+# --------------------------------------------------
+# Hybrid Retrieval Service Dependency
+# --------------------------------------------------
+
+def get_hybrid_retrieval_service(
+    db: Session = Depends(get_db),
+    dense_service: DenseRetrievalService = Depends(
+        get_dense_retrieval_service
+    ),
+) -> HybridRetrievalService:
+
+    bm25_service = BM25RetrievalService(db)
+
+    return HybridRetrievalService(
+        dense_retrieval=dense_service,
+        bm25_retrieval=bm25_service,
+        rrf_k=60,
+    )
+
+
+# --------------------------------------------------
+# Reranking Service Dependency
+# --------------------------------------------------
+
+def get_reranking_service(
+    hybrid_service: HybridRetrievalService = Depends(
+        get_hybrid_retrieval_service
+    ),
+    reranker: JinaRerankerClient = Depends(
+        get_reranker_client
+    ),
+) -> RerankingService:
+
+    return RerankingService(
+        hybrid_retrieval=hybrid_service,
+        reranker=reranker,
+    )
+
+
+# --------------------------------------------------
+# RAG Service Dependency
+# --------------------------------------------------
+
+def get_rag_service(
+    db: Session = Depends(get_db),
+    reranking_service: RerankingService = Depends(
+        get_reranking_service
+    ),
+    llm_client: InceptionLLMClient = Depends(
+        get_llm_client
+    ),
+) -> RAGService:
+
+    context_builder = ContextBuilder(db=db)
+
+    return RAGService(
+        reranking_service=reranking_service,
+        context_builder=context_builder,
+        llm_client=llm_client,
     )

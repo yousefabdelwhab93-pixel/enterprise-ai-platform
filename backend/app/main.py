@@ -13,9 +13,12 @@ from backend.app.api.routes import users
 from backend.app.api.routes import auth
 from backend.app.api.routes import documents
 from backend.app.api.routes import retrieval
+from backend.app.api.routes import rag
 
 from backend.app.integrations.embeddings.jina import JinaEmbeddingClient
+from backend.app.integrations.reranking.jina import JinaRerankerClient
 from backend.app.integrations.vector_db.milvus import MilvusDBClient
+from backend.app.integrations.llm.inception import InceptionLLMClient
 
 
 @asynccontextmanager
@@ -29,12 +32,26 @@ async def lifespan(app: FastAPI):
         model=settings.JINA_EMBEDDING_MODEL or "jina-embeddings-v3",
     )
 
+    # Initialize Jina Reranker Client
+    reranker_client = JinaRerankerClient(
+        api_key=settings.JINA_API_KEY,
+        model=settings.JINA_RERANKER_MODEL,
+    )
+
     # Initialize Milvus Client
     milvus_client = MilvusDBClient()
 
+    # Initialize Inception LLM Client
+    llm_client = InceptionLLMClient(
+        api_key=settings.INCEPTION_API_KEY,
+        model=settings.INCEPTION_MODEL,
+    )
+
     # Store clients in application state
     app.state.jina_client = jina_client
+    app.state.reranker_client = reranker_client
     app.state.milvus_client = milvus_client
+    app.state.llm_client = llm_client
 
     try:
         yield
@@ -89,6 +106,13 @@ app.include_router(
 # Retrieval Router
 app.include_router(
     retrieval.router,
+    prefix="/api/v1",
+)
+
+
+# RAG Router
+app.include_router(
+    rag.router,
     prefix="/api/v1",
 )
 

@@ -49,7 +49,7 @@ class RetrievedChunkResponse(BaseModel):
 
 
 # --------------------------------------------------
-# Single Retrieval Result
+# Single Dense Retrieval Result
 # --------------------------------------------------
 
 class RetrievalResult(BaseModel):
@@ -61,7 +61,7 @@ class RetrievalResult(BaseModel):
 
 
 # --------------------------------------------------
-# Retrieval Response
+# Dense Retrieval Response
 # --------------------------------------------------
 
 class RetrievalResponse(BaseModel):
@@ -70,3 +70,64 @@ class RetrievalResponse(BaseModel):
     total: int
 
     results: list[RetrievalResult]
+
+
+# --------------------------------------------------
+# Single Hybrid Retrieval Result
+# --------------------------------------------------
+
+class HybridRetrievalResult(BaseModel):
+
+    chunk: RetrievedChunkResponse
+
+    score: float
+    rank: int
+
+    dense_rank: int | None = None
+    bm25_rank: int | None = None
+
+
+# --------------------------------------------------
+# Hybrid Retrieval Response
+# --------------------------------------------------
+
+class HybridRetrievalResponse(BaseModel):
+
+    query: str
+    total: int
+
+    results: list[HybridRetrievalResult]
+
+
+# --------------------------------------------------
+# Single Reranked Retrieval Result
+# --------------------------------------------------
+
+class RerankedRetrievalResult(BaseModel):
+
+    chunk: RetrievedChunkResponse
+
+    # Original RRF score
+    score: float
+
+    # Cross-Encoder relevance score
+    rerank_score: float
+
+    # Final rank after reranking
+    rank: int
+
+    # Original retrieval ranks
+    dense_rank: int | None = None
+    bm25_rank: int | None = None
+
+
+# --------------------------------------------------
+# Reranked Retrieval Response
+# --------------------------------------------------
+
+class RerankedRetrievalResponse(BaseModel):
+
+    query: str
+    total: int
+
+    results: list[RerankedRetrievalResult]

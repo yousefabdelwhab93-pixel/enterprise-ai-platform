@@ -1,0 +1,122 @@
+{
+  "method": "bm25_translated",
+  "translations": {
+    "Q13": "What operations does tenant management support?",
+    "Q14": "How does the system manage user accounts?",
+    "Q15": "How does authentication verify user identity?",
+    "Q16": "How does the system enforce permissions and tenant data isolation?",
+    "Q17": "What document management operations are available?",
+    "Q18": "What are the current limitations in file storage?",
+    "Q19": "What are the stages of document processing?",
+    "Q20": "What retrieval methods are mentioned in the project report?"
+  },
+  "run": {
+    "Q13": [
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "a9f8350f-ca6f-4530-b60b-b8425d8099d4",
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "027d2243-7856-4cce-a91c-62c472fffa67",
+      "539bfcd0-e7e6-4a48-a5d1-5f20f9e134f5"
+    ],
+    "Q14": [
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "20666632-deef-4cbf-8834-1f44b904cb65",
+      "7a7983a5-092f-4565-b851-34637e8e4744",
+      "4542bc3a-0ac0-4e7a-86f4-c7c6a4f57260"
+    ],
+    "Q15": [
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "20666632-deef-4cbf-8834-1f44b904cb65",
+      "5766c93a-3659-4df4-abd1-b157ff5a9c77",
+      "20ef8614-39c1-483a-8fa7-4703a4cd4619"
+    ],
+    "Q16": [
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "20ef8614-39c1-483a-8fa7-4703a4cd4619",
+      "7a7983a5-092f-4565-b851-34637e8e4744",
+      "c74b2ebf-c45e-42de-8333-93a202b89511"
+    ],
+    "Q17": [
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "a9f8350f-ca6f-4530-b60b-b8425d8099d4",
+      "027d2243-7856-4cce-a91c-62c472fffa67",
+      "764f4526-975a-417b-81a2-4545c907249d"
+    ],
+    "Q18": [
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "4542bc3a-0ac0-4e7a-86f4-c7c6a4f57260",
+      "20666632-deef-4cbf-8834-1f44b904cb65",
+      "5a696d3e-b9ab-4d61-8096-b4bf6ecb719d"
+    ],
+    "Q19": [
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "878e7f18-b786-4f26-a347-983cd3c73f70",
+      "584e6569-bf6f-4f87-9a8c-a310617a36ba",
+      "7a7983a5-092f-4565-b851-34637e8e4744"
+    ],
+    "Q20": [
+      "632e2089-2411-4d61-9aab-3463f90c7b15",
+      "9a2fdde7-e1b4-41b5-99bd-b3ef90a61531",
+      "c238c0f6-d6ce-4492-b546-652e3700019f",
+      "20ef8614-39c1-483a-8fa7-4703a4cd4619",
+      "20666632-deef-4cbf-8834-1f44b904cb65"
+    ]
+  },
+  "metrics": {
+    "k": 5,
+    "queries_evaluated": 8,
+    "per_query": {
+      "Q13": {
+        "recall@5": 0.5,
+        "mrr@5": 0.2,
+        "ndcg@5": 0.39476768271066054
+      },
+      "Q14": {
+        "recall@5": 0.5,
+        "mrr@5": 0.25,
+        "ndcg@5": 0.244020131890605
+      },
+      "Q15": {
+        "recall@5": 0.5,
+        "mrr@5": 0.3333333333333333,
+        "ndcg@5": 0.41847809516110057
+      },
+      "Q16": {
+        "recall@5": 1.0,
+        "mrr@5": 0.25,
+        "ndcg@5": 0.5323231668546659
+      },
+      "Q17": {
+        "recall@5": 0.6,
+        "mrr@5": 1.0,
+        "ndcg@5": 0.6155930610432172
+      },
+      "Q18": {
+        "recall@5": 0.6666666666666666,
+        "mrr@5": 1.0,
+        "ndcg@5": 0.573565783324762
+      },
+      "Q19": {
+        "recall@5": 1.0,
+        "mrr@5": 0.3333333333333333,
+        "ndcg@5": 0.5101817512571042
+      },
+      "Q20": {
+        "recall@5": 0.5,
+        "mrr@5": 0.25,
+        "ndcg@5": 0.1375554841440053
+      }
+    },
+    "averages": {
+      "recall@5": 0.6583333333333333,
+      "mrr@5": 0.45208333333333334,
+      "ndcg@5": 0.42831064454826506
+    }
+  }
+}

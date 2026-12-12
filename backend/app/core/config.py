@@ -1,3 +1,4 @@
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,9 +12,10 @@ class Settings(BaseSettings):
     INCEPTION_API_KEY: str = ""
     INCEPTION_MODEL: str = ""
 
-    # Jina Embeddings
+    # Jina Embeddings & Reranking
     JINA_API_KEY: str = ""
     JINA_EMBEDDING_MODEL: str = ""
+    JINA_RERANKER_MODEL: str = "jina-reranker-v2-base-multilingual"
 
     # Milvus
     MILVUS_URI: str = "http://localhost:19530"
@@ -22,7 +24,6 @@ class Settings(BaseSettings):
 
     # PostgreSQL
     DATABASE_URL: str = ""
-
 
     # Object Storage (MinIO / S3-compatible)
     STORAGE_ENDPOINT_URL: str = "http://localhost:9000"
@@ -39,7 +40,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        extra="ignore"
+        extra="ignore",
     )
 
 

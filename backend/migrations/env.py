@@ -23,7 +23,17 @@ from backend.app.core.config import settings
 config = context.config
 
 # Select the database for Alembic.
-if os.getenv("ALEMBIC_USE_TEST_DATABASE") == "1":
+# Priority:
+# 1. ALEMBIC_DATABASE_URL (explicit database URL)
+# 2. ALEMBIC_USE_TEST_DATABASE (existing test database logic)
+# 3. DATABASE_URL (application default)
+
+alembic_database_url = os.getenv("ALEMBIC_DATABASE_URL")
+
+if alembic_database_url:
+    database_url = alembic_database_url
+
+elif os.getenv("ALEMBIC_USE_TEST_DATABASE") == "1":
     database_url = make_url(settings.DATABASE_URL).set(
         database="enterprise_ai_platform_test"
     )
@@ -31,8 +41,10 @@ if os.getenv("ALEMBIC_USE_TEST_DATABASE") == "1":
     database_url = database_url.render_as_string(
         hide_password=False
     )
+
 else:
     database_url = settings.DATABASE_URL
+
 
 config.set_main_option(
     "sqlalchemy.url",

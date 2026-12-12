@@ -39,8 +39,6 @@ Python and FastAPI are used.
     assert sections[2].parent_title == "Work Completed"
     assert sections[2].level == 2
 
-    print("Numbered Sections Test Passed")
-
 
 def test_milestone_headings():
 
@@ -64,8 +62,6 @@ Extract and clean text.
     assert sections[1].section_number == "M2"
     assert sections[1].title == "Document Ingestion"
 
-    print("Milestone Headings Test Passed")
-
 
 def test_markdown_headings():
 
@@ -86,16 +82,12 @@ PostgreSQL.
     assert sections[0].title == "Architecture"
     assert sections[1].title == "Database"
 
-    print("Markdown Headings Test Passed")
-
 
 def test_empty_text():
 
     sections = StructureAwareSplitter.split_into_sections("")
 
     assert sections == []
-
-    print("Empty Text Test Passed")
 
 
 def test_document_without_headings():
@@ -107,8 +99,6 @@ def test_document_without_headings():
     assert len(sections) == 1
     assert sections[0].title == "Introduction"
     assert sections[0].content == text
-
-    print("Document Without Headings Test Passed")
 
 
 def test_parent_child_hierarchy():
@@ -172,8 +162,6 @@ Extract and clean text.
     assert ingestion.parent_number == "7"
     assert ingestion.parent_title == "Recommended Next Milestones"
 
-    print("Parent-Child Hierarchy Test Passed")
-
 
 def test_repeated_continued_heading():
 
@@ -194,7 +182,42 @@ Python setup.
     assert sections[0].parent_number == "3"
     assert sections[0].parent_title == "Work Completed"
 
-    print("Repeated Heading Test Passed")
+
+def test_arabic_numbered_sections():
+
+    text = """
+1. إدارة المستخدمين
+
+إنشاء الحسابات وتسجيل الدخول.
+
+1.1 إنشاء حساب
+
+إدخال بيانات المستخدم.
+
+1.2 إدارة الصلاحيات
+
+تحديد صلاحيات المستخدمين.
+
+2. إدارة المستندات
+
+رفع الملفات ومعالجتها.
+"""
+
+    sections = StructureAwareSplitter.split_into_sections(text)
+
+    assert len(sections) == 4
+
+    assert sections[0].title == "إدارة المستخدمين"
+    assert sections[0].section_number == "1"
+
+    assert sections[1].title == "إنشاء حساب"
+    assert sections[1].parent_number == "1"
+    assert sections[1].level == 2
+
+    assert sections[2].parent_number == "1"
+
+    assert sections[3].title == "إدارة المستندات"
+    assert sections[3].section_number == "2"
 
 
 if __name__ == "__main__":
@@ -204,8 +227,8 @@ if __name__ == "__main__":
     test_markdown_headings()
     test_empty_text()
     test_document_without_headings()
-
     test_parent_child_hierarchy()
     test_repeated_continued_heading()
+    test_arabic_numbered_sections()
 
     print("\nAll Structure Splitter Tests Passed")

@@ -1,0 +1,22 @@
+{
+  "Q01": "What operations are supported by tenant management?",
+  "Q02": "How are user accounts managed?",
+  "Q03": "How does authentication validate users?",
+  "Q04": "How are RBAC and tenant isolation enforced?",
+  "Q05": "Which document metadata operations are supported?",
+  "Q06": "What happens after a document is deleted?",
+  "Q07": "What are the current file-storage limitations?",
+  "Q08": "What steps are included in the planned document ingestion pipeline?",
+  "Q09": "Which technologies are identified in the plan for embeddings and vector storage?",
+  "Q10": "Which retrieval methods are described in the report?",
+  "Q11": "What AI orchestration and RAG capabilities are planned?",
+  "Q12": "What evaluation and observability work is planned?",
+  "Q13": "إيه العمليات اللي بيدعمها نظام إدارة الشركات؟",
+  "Q14": "إزاي النظام بيدير حسابات المستخدمين؟",
+  "Q15": "إزاي نظام المصادقة بيتحقق من هوية المستخدم؟",
+  "Q16": "إزاي النظام بيطبق الصلاحيات وعزل بيانات الشركات؟",
+  "Q17": "إيه العمليات المتاحة لإدارة بيانات المستندات؟",
+  "Q18": "إيه القيود الحالية في تخزين الملفات؟",
+  "Q19": "إيه مراحل معالجة المستندات المذكورة في التقرير؟",
+  "Q20": "إيه طرق الاسترجاع المذكورة في تقرير المشروع؟"
+}

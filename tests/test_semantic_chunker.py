@@ -50,9 +50,6 @@ def test_semantic_boundary():
     assert "B" * 100 in chunks[0]
     assert "C" * 100 in chunks[1]
 
-    print("Semantic Boundary Test Passed")
-    print("Number of Chunks:", len(chunks))
-
 
 def test_empty_text():
 
@@ -60,8 +57,6 @@ def test_empty_text():
 
     assert chunker.chunk_text("") == []
     assert chunker.chunk_text("   ") == []
-
-    print("Empty Text Test Passed")
 
 
 def test_small_chunk_merging():
@@ -89,9 +84,6 @@ def test_small_chunk_merging():
     assert len(merged[0]) == 501
     assert merged[0].startswith("A")
     assert merged[0].endswith("B")
-
-    print("Small Chunk Merging Test Passed")
-    print("Final chunks:", len(merged))
 
 
 def test_section_metadata():
@@ -129,9 +121,6 @@ def test_section_metadata():
     assert chunks[0].chunk_index == 0
     assert chunks[1].chunk_index == 1
 
-    print("Section Metadata Test Passed")
-    print("Number of Chunks:", len(chunks))
-
 
 def test_top_level_section_metadata():
 
@@ -159,8 +148,6 @@ def test_top_level_section_metadata():
     assert chunk.level == 1
     assert chunk.chunk_index == 0
 
-    print("Top-Level Section Metadata Test Passed")
-
 
 def test_backward_compatibility():
 
@@ -181,21 +168,39 @@ def test_backward_compatibility():
     assert all(isinstance(chunk, str) for chunk in chunks)
     assert len(chunks) == 2
 
-    print("Backward Compatibility Test Passed")
+
+def test_arabic_text_chunking():
+
+    text = (
+        "إدارة المستخدمين مهمة في النظام. "
+        "تسمح الصلاحيات بتحديد أدوار المستخدمين. "
+        "تساعد معالجة المستندات على استخراج المعلومات."
+    )
+
+    chunker = create_chunker(
+        similarity_threshold=0.70,
+        max_chunk_size=1200,
+    )
+
+    chunks = chunker.chunk_text(text)
+
+    assert len(chunks) == 2
+
+    combined_text = " ".join(chunks)
+
+    assert "إدارة المستخدمين" in combined_text
+    assert "تحديد أدوار المستخدمين" in combined_text
+    assert "استخراج المعلومات" in combined_text
 
 
 if __name__ == "__main__":
 
     test_semantic_boundary()
-
     test_empty_text()
-
     test_small_chunk_merging()
-
     test_section_metadata()
-
     test_top_level_section_metadata()
-
     test_backward_compatibility()
+    test_arabic_text_chunking()
 
     print("\nAll Semantic Chunker Tests Passed")

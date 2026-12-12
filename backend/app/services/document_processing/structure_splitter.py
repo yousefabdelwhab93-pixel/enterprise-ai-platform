@@ -17,7 +17,7 @@ class StructureAwareSplitter:
 
     NUMBERED_HEADING_PATTERN = re.compile(
         r"^(?P<number>\d+(?:\.\d+)*\.?)\s+"
-        r"(?P<title>[A-Z][^\n]{0,120})$"
+        r"(?P<title>\S[^\n]{0,120})$"
     )
 
     MARKDOWN_HEADING_PATTERN = re.compile(
@@ -60,6 +60,7 @@ class StructureAwareSplitter:
             }
 
         # Numbered headings: 1, 2, 3.1, 3.2, etc.
+        # Supports both English and Arabic titles.
         match = cls.NUMBERED_HEADING_PATTERN.match(line)
 
         if match:
@@ -67,7 +68,7 @@ class StructureAwareSplitter:
             title = match.group("title").strip()
 
             # Avoid detecting ordinary sentences as headings.
-            if title.endswith((".", "?", "!", "؟")):
+            if title.endswith((".", "?", "!", "؟", "؛")):
                 return None
 
             number = match.group("number").rstrip(".")
