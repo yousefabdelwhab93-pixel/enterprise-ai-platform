@@ -33,9 +33,7 @@ class SemanticChunker:
     ):
 
         if max_chunk_size <= 0:
-            raise ValueError(
-                "max_chunk_size must be positive."
-            )
+            raise ValueError("max_chunk_size must be positive.")
 
         if min_chunk_size < 0 or min_chunk_size > max_chunk_size:
             raise ValueError(
@@ -56,21 +54,14 @@ class SemanticChunker:
     def _cosine_similarity(vector_a, vector_b):
 
         if len(vector_a) != len(vector_b):
-            raise ValueError(
-                "Embedding dimensions do not match."
-            )
+            raise ValueError("Embedding dimensions do not match.")
 
         dot_product = sum(
             a * b for a, b in zip(vector_a, vector_b)
         )
 
-        norm_a = sqrt(
-            sum(a * a for a in vector_a)
-        )
-
-        norm_b = sqrt(
-            sum(b * b for b in vector_b)
-        )
+        norm_a = sqrt(sum(a * a for a in vector_a))
+        norm_b = sqrt(sum(b * b for b in vector_b))
 
         if norm_a == 0 or norm_b == 0:
             return 0.0
@@ -78,7 +69,67 @@ class SemanticChunker:
         return dot_product / (norm_a * norm_b)
 
     # --------------------------------------------------
-    # 2. Merge Small Chunks
+    # 2. Split Oversized Sentences
+    # --------------------------------------------------
+
+    def _split_long_sentence(self, sentence: str) -> list[str]:
+        """
+        Split oversized sentences into smaller pieces.
+        Prefer word boundaries to avoid cutting words.
+        """
+
+        sentence = sentence.strip()
+
+        if not sentence:
+            return []
+
+        if len(sentence) <= self.max_chunk_size:
+            return [sentence]
+
+        parts = []
+
+        while len(sentence) > self.max_chunk_size:
+
+            split_position = sentence.rfind(
+                " ",
+                0,
+                self.max_chunk_size + 1,
+            )
+
+            # Handle a single token longer than max_chunk_size.
+            if split_position <= 0:
+                split_position = self.max_chunk_size
+
+            part = sentence[:split_position].strip()
+
+            if part:
+                parts.append(part)
+
+            sentence = sentence[split_position:].strip()
+
+        if sentence:
+            parts.append(sentence)
+
+        return parts
+
+    def _prepare_sentences(self, text: str) -> list[str]:
+        """
+        Split normal sentences first, then split oversized sentences.
+        """
+
+        original_sentences = SentenceSplitter.split_sentences(text)
+
+        sentences = []
+
+        for sentence in original_sentences:
+            sentences.extend(
+                self._split_long_sentence(sentence)
+            )
+
+        return sentences
+
+    # --------------------------------------------------
+    # 3. Merge Small Chunks
     # --------------------------------------------------
 
     def _merge_small_chunks(
@@ -139,12 +190,10 @@ class SemanticChunker:
                 ):
                     candidates.append(("right", score))
 
-            # Keep the small chunk if no safe merge exists.
             if not candidates:
                 index += 1
                 continue
 
-            # Select the most similar neighbor.
             direction, _ = max(
                 candidates,
                 key=lambda candidate: candidate[1],
@@ -169,7 +218,7 @@ class SemanticChunker:
         return chunks
 
     # --------------------------------------------------
-    # 3. Build Semantic Chunks
+    # 4. Build Semantic Chunks
     # --------------------------------------------------
 
     def _build_chunks(
@@ -218,9 +267,7 @@ class SemanticChunker:
 
                 chunks.append(current_text)
 
-                boundary_similarities.append(
-                    similarity
-                )
+                boundary_similarities.append(similarity)
 
                 current_chunk = [sentences[index]]
 
@@ -236,7 +283,7 @@ class SemanticChunker:
         )
 
     # --------------------------------------------------
-    # 4. Process One Document Section
+    # 5. Process One Document Section
     # --------------------------------------------------
 
     def chunk_section(
@@ -249,20 +296,20 @@ class SemanticChunker:
         if not text or not text.strip():
             return []
 
-        sentences = SentenceSplitter.split_sentences(text)
+        # Split sentences and handle oversized sentences.
+        sentences = self._prepare_sentences(text)
 
         if not sentences:
             return []
 
-        # Reject oversized sentences.
-        # A dedicated long-sentence splitter can be added later.
+        # Safety check before embedding.
         if any(
             len(sentence) > self.max_chunk_size
             for sentence in sentences
         ):
             raise ValueError(
-                "A sentence exceeds max_chunk_size. "
-                "Sentence-level splitting is required before embedding."
+                "Sentence splitting failed: "
+                "a sentence still exceeds max_chunk_size."
             )
 
         # A single sentence does not need similarity comparison.
@@ -301,6 +348,15 @@ class SemanticChunker:
                 embeddings,
             )
 
+        # Final safety check.
+        if any(
+            len(chunk) > self.max_chunk_size
+            for chunk in raw_chunks
+        ):
+            raise ValueError(
+                "Generated chunk exceeds max_chunk_size."
+            )
+
         # Attach section metadata to every generated chunk.
         return [
             SemanticChunk(
@@ -317,21 +373,13 @@ class SemanticChunker:
         ]
 
     # --------------------------------------------------
-    # 5. Backward Compatibility
+    # 6. Backward Compatibility
     # --------------------------------------------------
 
     def chunk_text(
         self,
         text: str,
     ) -> list[str]:
-        """
-        Backward-compatible method.
-
-        Used by older tests and text-only workflows.
-
-        The main document processing pipeline should use
-        chunk_section() to preserve section metadata.
-        """
 
         if not text or not text.strip():
             return []

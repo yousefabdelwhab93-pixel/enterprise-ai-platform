@@ -45,6 +45,10 @@ from backend.app.services.retrieval.reranking import (
 from backend.app.services.rag.context_builder import ContextBuilder
 from backend.app.services.rag.rag_service import RAGService
 
+# Evaluation Services
+from backend.app.services.evaluation.evaluator import RetrievalEvaluator
+from backend.app.services.evaluation.evaluation_runner import EvaluationRunner
+
 
 # --------------------------------------------------
 # Application Settings
@@ -202,6 +206,14 @@ def get_llm_client(request: Request) -> InceptionLLMClient:
 
 
 # --------------------------------------------------
+# Langfuse Observability Dependency
+# --------------------------------------------------
+
+def get_langfuse_client(request: Request):
+    return getattr(request.app.state, "langfuse_client", None)
+
+
+# --------------------------------------------------
 # Dense Retrieval Service Dependency
 # --------------------------------------------------
 
@@ -269,6 +281,7 @@ def get_rag_service(
     llm_client: InceptionLLMClient = Depends(
         get_llm_client
     ),
+    langfuse_client=Depends(get_langfuse_client),
 ) -> RAGService:
 
     context_builder = ContextBuilder(db=db)
@@ -277,4 +290,21 @@ def get_rag_service(
         reranking_service=reranking_service,
         context_builder=context_builder,
         llm_client=llm_client,
+        langfuse_client=langfuse_client,
+    )
+
+
+# --------------------------------------------------
+# Evaluation Runner Dependency
+# --------------------------------------------------
+
+def get_evaluation_runner(
+    reranking_service: RerankingService = Depends(
+        get_reranking_service
+    ),
+) -> EvaluationRunner:
+
+    return EvaluationRunner(
+        reranking_service=reranking_service,
+        evaluator=RetrievalEvaluator(),
     )

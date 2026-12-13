@@ -1,3 +1,4 @@
+
 from backend.app.core.roles import Role
 from backend.app.core.permissions import Permission
 
@@ -21,6 +22,8 @@ ROLE_PERMISSIONS = {
         Permission.TICKETS_RESOLVE,
 
         Permission.KNOWLEDGE_QUERY,
+
+        Permission.EVALUATION_RUN,
     },
 
     Role.MANAGER: {
@@ -57,7 +60,6 @@ ROLE_PERMISSIONS = {
         Permission.KNOWLEDGE_QUERY,
     },
 }
-
 
 
 def has_permission(role: Role | str, permission: Permission) -> bool:

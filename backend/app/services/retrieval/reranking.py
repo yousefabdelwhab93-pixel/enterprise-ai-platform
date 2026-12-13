@@ -22,13 +22,13 @@ class RerankingService:
         self.hybrid_retrieval = hybrid_retrieval
         self.reranker = reranker
 
-    def search(
+    def search_with_intermediate_results(
         self,
         query: str,
         tenant_id: UUID,
         limit: int = 5,
         candidate_limit: int = 20,
-    ) -> list[dict]:
+    ) -> dict:
 
         if not query or not query.strip():
             raise ValueError("Search query cannot be empty.")
@@ -46,48 +46,74 @@ class RerankingService:
 
         clean_query = query.strip()
 
-        # 1. Retrieve a larger candidate pool from Hybrid Search.
-        candidates = self.hybrid_retrieval.search(
+        # 1. Hybrid Retrieval.
+        hybrid_results = self.hybrid_retrieval.search(
             query=clean_query,
             tenant_id=tenant_id,
             limit=candidate_limit,
             candidate_limit=candidate_limit,
         )
 
-        if not candidates:
-            return []
+        if not hybrid_results:
+            return {
+                "hybrid_results": [],
+                "reranked_results": [],
+            }
 
-        # 2. Extract chunk content for reranking.
+        # 2. Prepare documents for Jina.
         documents = [
-            candidate["chunk"].content
-            for candidate in candidates
+            result["chunk"].content
+            for result in hybrid_results
         ]
 
-        # 3. Get relevance scores from Jina Cross-Encoder.
-        reranked_results = self.reranker.rerank(
+        # 3. Jina Reranking.
+        reranked_items = self.reranker.rerank(
             query=clean_query,
             documents=documents,
         )
 
-        # 4. Map reranker results to original Hybrid candidates.
+        # 4. Map Jina results to original candidates.
         final_results = []
 
-        for item in reranked_results:
-            candidate = candidates[item["index"]]
+        for item in reranked_items:
+            candidate = hybrid_results[item["index"]]
 
             final_results.append({
                 **candidate,
                 "rerank_score": item["relevance_score"],
             })
 
-        # 5. Return final top-k results.
-        return [
+        # 5. Assign ranks to all reranked results.
+        reranked_results = [
             {
                 **result,
                 "rank": rank,
             }
             for rank, result in enumerate(
-                final_results[:limit],
+                final_results,
                 start=1,
             )
         ]
+
+        return {
+            "hybrid_results": hybrid_results,
+            "reranked_results": reranked_results,
+        }
+
+    def search(
+        self,
+        query: str,
+        tenant_id: UUID,
+        limit: int = 5,
+        candidate_limit: int = 20,
+    ) -> list[dict]:
+
+        results = self.search_with_intermediate_results(
+            query=query,
+            tenant_id=tenant_id,
+            limit=limit,
+            candidate_limit=candidate_limit,
+        )
+
+        # Preserve the original behavior for RAGService.
+        return results["reranked_results"][:limit]

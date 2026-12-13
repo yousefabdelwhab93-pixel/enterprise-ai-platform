@@ -1,3 +1,4 @@
+
 from enum import StrEnum
 
 
@@ -23,3 +24,6 @@ class Permission(StrEnum):
 
     # Knowledge Base
     KNOWLEDGE_QUERY = "knowledge:query"
+
+    # Evaluation
+    EVALUATION_RUN = "evaluation:run"

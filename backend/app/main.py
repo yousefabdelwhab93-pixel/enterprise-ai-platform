@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends
+from langfuse import Langfuse
 
 from backend.app.api.routes.health import router as health_router
 from backend.app.core.config import settings
@@ -19,6 +20,7 @@ from backend.app.integrations.embeddings.jina import JinaEmbeddingClient
 from backend.app.integrations.reranking.jina import JinaRerankerClient
 from backend.app.integrations.vector_db.milvus import MilvusDBClient
 from backend.app.integrations.llm.inception import InceptionLLMClient
+from backend.app.api.routes import dashboard
 
 
 @asynccontextmanager
@@ -47,11 +49,31 @@ async def lifespan(app: FastAPI):
         model=settings.INCEPTION_MODEL,
     )
 
+    # Initialize Langfuse Client (Optional)
+    langfuse_client = None
+
+    if settings.LANGFUSE_ENABLED:
+        if not settings.LANGFUSE_PUBLIC_KEY or not settings.LANGFUSE_SECRET_KEY:
+            raise ValueError(
+                "Langfuse is enabled, but API keys are missing."
+            )
+
+        langfuse_client = Langfuse(
+            public_key=settings.LANGFUSE_PUBLIC_KEY,
+            secret_key=settings.LANGFUSE_SECRET_KEY,
+            base_url=settings.LANGFUSE_HOST,
+        )
+
+        print("✅ Langfuse Observability initialized.")
+    else:
+        print("ℹ️ Langfuse Observability is disabled.")
+
     # Store clients in application state
     app.state.jina_client = jina_client
     app.state.reranker_client = reranker_client
     app.state.milvus_client = milvus_client
     app.state.llm_client = llm_client
+    app.state.langfuse_client = langfuse_client
 
     try:
         yield
@@ -59,6 +81,9 @@ async def lifespan(app: FastAPI):
     finally:
         # Shutdown
         print("🛑 Application is shutting down...")
+
+        if langfuse_client is not None:
+            langfuse_client.shutdown()
 
         milvus_client.close()
 
@@ -123,3 +148,10 @@ def root(app_name: str = Depends(get_app_name)):
         "message": f"{app_name} is running!",
         "status": "success",
     }
+
+
+# Dashboard Router
+app.include_router(
+    dashboard.router,
+    prefix="/api/v1",
+)

@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     JINA_EMBEDDING_MODEL: str = ""
     JINA_RERANKER_MODEL: str = "jina-reranker-v2-base-multilingual"
 
+    # Langfuse Observability
+    LANGFUSE_ENABLED: bool = False
+    LANGFUSE_SECRET_KEY: str = ""
+    LANGFUSE_PUBLIC_KEY: str = ""
+    LANGFUSE_HOST: str = "https://cloud.langfuse.com"
+
     # Milvus
     MILVUS_URI: str = "http://localhost:19530"
     MILVUS_TOKEN: str = ""
